@@ -1,0 +1,233 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>La Dette de Lilia</title>
+<style>
+*{box-sizing:border-box}
+body{
+  margin:0;padding:1.5rem;background:#fff;color:#000;
+  font-family:"Courier New",Courier,monospace;font-size:15px;line-height:1.6;
+}
+main{max-width:640px;margin:0 auto}
+h1{font-size:1.1rem;font-weight:normal;margin:0 0 1.2rem;border-bottom:1px solid #000;padding-bottom:.4rem}
+.stat{margin:0 0 .2rem}
+.big{font-size:2.6rem;font-weight:bold;margin:.2rem 0 0;font-variant-numeric:tabular-nums}
+.mood{margin:.4rem 0 1.4rem}
+button{
+  font:inherit;color:#000;background:#fff;border:1px solid #000;
+  padding:.1rem .5rem;cursor:pointer;
+}
+button:hover{background:#000;color:#fff}
+button:disabled{opacity:.4;cursor:default;background:#fff;color:#000}
+input{
+  font:inherit;color:#000;background:#fff;border:0;border-bottom:1px solid #000;
+  padding:0 .2rem;outline:none;
+}
+input:focus{background:#f2f2f2}
+.section{margin:1.4rem 0}
+.section-title{margin:0 0 .4rem}
+.row{display:flex;gap:.5rem;align-items:baseline;flex-wrap:wrap}
+.row-line{display:flex;align-items:baseline;gap:.4rem;padding:.15rem 0}
+.dots{flex:1;border-bottom:1px dotted #000;transform:translateY(-.3em);min-width:1rem}
+.amt{white-space:nowrap;font-variant-numeric:tabular-nums}
+.tag{font-size:.8rem;color:#555}
+.del{padding:0 .35rem;font-size:.8rem}
+.log{margin-top:1rem;font-size:.85rem;color:#333;max-height:9rem;overflow:auto}
+.log div{padding:.05rem 0}
+footer{margin-top:2rem;font-size:.8rem;color:#555;border-top:1px solid #000;padding-top:.5rem}
+</style>
+</head>
+<body>
+<main>
+  <h1>LA DETTE DE LILIA</h1>
+
+  <p class="stat">Montant total :</p>
+  <p class="big" id="amount">0,00 €</p>
+  <p class="mood" id="mood"></p>
+
+  <p class="stat">Niveau : <span id="level"></span></p>
+
+  <div class="section">
+    <p class="section-title">&gt; Ajouter une dépense</p>
+    <form id="form" autocomplete="off" class="row">
+      <span>motif:</span>
+      <input id="label" type="text" maxlength="80" size="26" required>
+      <span>montant:</span>
+      <input id="montant" type="text" inputmode="decimal" size="8" required>
+      <span>€</span>
+      <button type="submit">[ajouter]</button>
+    </form>
+  </div>
+
+  <div class="section">
+    <p class="section-title">&gt; Liste des dettes <span class="tag" id="count"></span></p>
+    <div id="list"></div>
+    <div class="row" style="margin-top:.8rem">
+      <button id="reset" type="button">[tout réinitialiser]</button>
+    </div>
+  </div>
+
+  <div class="section">
+    <p class="section-title">&gt; Journal</p>
+    <div class="log" id="log"></div>
+  </div>
+
+  <footer>Les dépenses ajoutées sont sauvegardées dans ce navigateur uniquement.</footer>
+</main>
+
+<script>
+const DETTES_PAR_DEFAUT = [
+  { label: "Cafés à 6 € « juste un petit »",          montant: 47.5 },
+  { label: "Livraison de pizza à 3h du matin",         montant: 23.9 },
+  { label: "Abonnement salle de sport jamais visitée", montant: 39.99 },
+  { label: "Soldes d'hiver « c'était une affaire »",   montant: 215 },
+];
+
+const PALIERS = [
+  [0,   "Tout va bien, la tête reste froide.",               "nul"],
+  [50,  "C'est encore gérable…",                              "faible"],
+  [150, "Ça commence à piquer.",                              "élevé"],
+  [300, "Alerte rouge. Le distributeur détourne le regard.",  "critique"],
+  [600, "Banqueroute imminente.",                             "fin du monde"],
+];
+
+const STORAGE_KEY = "dette-lilia-plain-v1";
+const eur = new Intl.NumberFormat("fr-FR", { style: "currency", currency: "EUR" });
+const $ = id => document.getElementById(id);
+
+const amountEl = $("amount"), moodEl = $("mood"), levelEl = $("level");
+const listEl = $("list"), countEl = $("count"), logEl = $("log");
+const form = $("form"), labelIn = $("label"), montantIn = $("montant"), resetBtn = $("reset");
+
+let user = loadUser();
+let shown = 0, raf = null;
+
+function loadUser() {
+  try { return JSON.parse(localStorage.getItem(STORAGE_KEY)) || []; }
+  catch { return []; }
+}
+function saveUser() { localStorage.setItem(STORAGE_KEY, JSON.stringify(user)); }
+
+const all = () => [...DETTES_PAR_DEFAUT, ...user];
+const total = () => all().reduce((s, d) => s + d.montant, 0);
+
+function animateTo(target) {
+  cancelAnimationFrame(raf);
+  const from = shown, start = performance.now(), dur = 800;
+  const step = now => {
+    const t = Math.min((now - start) / dur, 1);
+    shown = from + (target - from) * t;
+    amountEl.textContent = eur.format(shown);
+    if (t < 1) raf = requestAnimationFrame(step);
+    else { shown = target; amountEl.textContent = eur.format(target); }
+  };
+  raf = requestAnimationFrame(step);
+}
+
+function palier(t) {
+  let p = PALIERS[0];
+  for (const x of PALIERS) if (t >= x[0]) p = x;
+  return p;
+}
+
+function updateMood(t) {
+  const [, phrase, niveau] = palier(t);
+  moodEl.textContent = phrase;
+  levelEl.textContent = niveau;
+}
+
+function makeLine(d, isUser) {
+  const row = document.createElement("div");
+  row.className = "row-line";
+
+  const name = document.createElement("span");
+  name.textContent = "- " + d.label;
+
+  const dots = document.createElement("span");
+  dots.className = "dots";
+
+  const amt = document.createElement("span");
+  amt.className = "amt";
+  amt.textContent = eur.format(d.montant);
+
+  row.append(name, dots, amt);
+
+  if (isUser) {
+    const del = document.createElement("button");
+    del.type = "button";
+    del.className = "del";
+    del.textContent = "[x]";
+    del.onclick = () => {
+      const removed = user.find(x => x.id === d.id);
+      user = user.filter(x => x.id !== d.id);
+      saveUser();
+      render(false);
+      if (removed) log(`supprimé : ${removed.label}`);
+    };
+    row.append(del);
+  } else {
+    const tag = document.createElement("span");
+    tag.className = "tag";
+    tag.textContent = "(base)";
+    row.append(tag);
+  }
+  return row;
+}
+
+function renderList() {
+  const items = [
+    ...[...user].reverse().map(d => makeLine(d, true)),
+    ...DETTES_PAR_DEFAUT.map(d => makeLine(d, false)),
+  ];
+  listEl.replaceChildren(...items);
+  const n = all().length;
+  countEl.textContent = `(${n} entrée${n > 1 ? "s" : ""})`;
+  resetBtn.disabled = user.length === 0;
+}
+
+function log(msg) {
+  const line = document.createElement("div");
+  const time = new Date().toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+  line.textContent = `[${time}] ${msg}`;
+  logEl.prepend(line);
+}
+
+function render(flash) {
+  const t = total();
+  animateTo(t);
+  updateMood(t);
+  renderList();
+  if (flash) log("total mis à jour : " + eur.format(t));
+}
+
+form.addEventListener("submit", e => {
+  e.preventDefault();
+  const label = labelIn.value.trim() || "dépense sans nom";
+  const montant = parseFloat(montantIn.value.replace(/\s/g, "").replace(",", "."));
+  if (!(montant > 0)) { montantIn.focus(); return; }
+
+  user.push({ id: Date.now(), label, montant });
+  saveUser();
+  form.reset();
+  labelIn.focus();
+  render(false);
+  log(`ajouté : ${label} (${eur.format(montant)})`);
+});
+
+resetBtn.addEventListener("click", () => {
+  if (!user.length) return;
+  if (confirm("Supprimer toutes les dépenses ajoutées dans ce navigateur ?\n(Les dettes en dur du code resteront.)")) {
+    user = [];
+    saveUser();
+    render(false);
+    log("réinitialisé");
+  }
+});
+
+render(false);
+log("session démarrée");
+</script>
+</body>
+</html>
