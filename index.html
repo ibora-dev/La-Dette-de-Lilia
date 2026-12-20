@@ -21,11 +21,6 @@ button{
 }
 button:hover{background:#000;color:#fff}
 button:disabled{opacity:.4;cursor:default;background:#fff;color:#000}
-input{
-  font:inherit;color:#000;background:#fff;border:0;border-bottom:1px solid #000;
-  padding:0 .2rem;outline:none;
-}
-input:focus{background:#f2f2f2}
 .section{margin:1.4rem 0}
 .section-title{margin:0 0 .4rem}
 .row{display:flex;gap:.5rem;align-items:baseline;flex-wrap:wrap}
@@ -48,18 +43,6 @@ footer{margin-top:2rem;font-size:.8rem;color:#555;border-top:1px solid #000;padd
   <p class="mood" id="mood"></p>
 
   <p class="stat">Niveau : <span id="level"></span></p>
-
-  <div class="section">
-    <p class="section-title">&gt; Ajouter une dépense</p>
-    <form id="form" autocomplete="off" class="row">
-      <span>motif:</span>
-      <input id="label" type="text" maxlength="80" size="26" required>
-      <span>montant:</span>
-      <input id="montant" type="text" inputmode="decimal" size="8" required>
-      <span>€</span>
-      <button type="submit">[ajouter]</button>
-    </form>
-  </div>
 
   <div class="section">
     <p class="section-title">&gt; Liste des dettes <span class="tag" id="count"></span></p>
@@ -97,7 +80,7 @@ const $ = id => document.getElementById(id);
 
 const amountEl = $("amount"), moodEl = $("mood"), levelEl = $("level");
 const listEl = $("list"), countEl = $("count"), logEl = $("log");
-const form = $("form"), labelIn = $("label"), montantIn = $("montant"), resetBtn = $("reset");
+const resetBtn = $("reset");
 
 let user = loadUser();
 let shown = 0, raf = null;
@@ -192,39 +175,24 @@ function log(msg) {
   logEl.prepend(line);
 }
 
-function render(flash) {
+function render() {
   const t = total();
   animateTo(t);
   updateMood(t);
   renderList();
-  if (flash) log("total mis à jour : " + eur.format(t));
 }
-
-form.addEventListener("submit", e => {
-  e.preventDefault();
-  const label = labelIn.value.trim() || "dépense sans nom";
-  const montant = parseFloat(montantIn.value.replace(/\s/g, "").replace(",", "."));
-  if (!(montant > 0)) { montantIn.focus(); return; }
-
-  user.push({ id: Date.now(), label, montant });
-  saveUser();
-  form.reset();
-  labelIn.focus();
-  render(false);
-  log(`ajouté : ${label} (${eur.format(montant)})`);
-});
 
 resetBtn.addEventListener("click", () => {
   if (!user.length) return;
   if (confirm("Supprimer toutes les dépenses ajoutées dans ce navigateur ?\n(Les dettes en dur du code resteront.)")) {
     user = [];
     saveUser();
-    render(false);
+    render();
     log("réinitialisé");
   }
 });
 
-render(false);
+render();
 log("session démarrée");
 </script>
 </body>
